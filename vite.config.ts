@@ -14,6 +14,11 @@ export default defineConfig({
         'icon-192.png',
         'icon-512.png',
       ],
+      workbox: {
+        clientsClaim: true,
+        skipWaiting: true,
+        cleanupOutdatedCaches: true,
+      },
       manifest: {
         name: 'Oculus',
         short_name: 'Oculus',

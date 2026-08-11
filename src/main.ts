@@ -572,21 +572,27 @@ async function startSession() {
   updateHud()
   showScreen('exercise')
 
-  await ambient.start()
-
-  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-    await enterFullscreen()
-  }
+  // Afficher immédiatement le canvas (ne pas attendre l’audio / le plein écran).
   resizeCanvas()
   drawFrame(0)
+  cancelAnimationFrame(raf)
+  raf = requestAnimationFrame(loop)
+
   showPrompt(
     state.exercise === 'pendule' ? 'Suivez le pendule' : 'Suivez le point',
     'Tête immobile, regard souple.',
     1800,
   )
-  await requestWakeLock()
-  cancelAnimationFrame(raf)
-  raf = requestAnimationFrame(loop)
+
+  void ambient.start().catch(() => {
+    // L’audio ne doit jamais bloquer l’exercice.
+  })
+
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    void enterFullscreen()
+  }
+
+  void requestWakeLock()
 }
 
 async function finishSession() {
