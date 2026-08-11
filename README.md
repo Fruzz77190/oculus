@@ -6,9 +6,17 @@ Application web de suivi visuel : un point se déplace le long du symbole de l�
 
 ## En ligne
 
-- App : https://cdn.jsdelivr.net/gh/Fruzz77190/oculus@master/docs/index.html
-- Code : https://github.com/Fruzz77190/oculus
-- GitHub Pages (peut prendre quelques minutes) : https://fruzz77190.github.io/oculus/
+**https://fruzz77190.github.io/oculus/**
+
+Code source : https://github.com/Fruzz77190/oculus
+
+## Installer sur smartphone
+
+1. Ouvrez le lien ci-dessus dans Chrome (Android) ou Safari (iPhone)
+2. Ajoutez l’app à l’écran d’accueil :
+   - Android : menu ⋮ → **Installer l’application**
+   - iPhone : Partager → **Sur l’écran d’accueil**
+3. Utilisez l’app en **mode paysage**
 
 ## Lancer en local
 
@@ -16,8 +24,6 @@ Application web de suivi visuel : un point se déplace le long du symbole de l�
 npm install
 npm run dev
 ```
-
-Ouvrez l’URL affichée dans le terminal. Sur téléphone, utilisez l’adresse réseau (même Wi‑Fi) et tournez l’écran en **paysage**.
 
 ## Fonctionnalités
 

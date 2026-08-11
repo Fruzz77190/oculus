@@ -176,6 +176,56 @@ button {
   box-shadow: var(--shadow);
 }
 
+.exercise-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.exercise-card {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  text-align: left;
+  min-height: 92px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--mist);
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.exercise-card.is-selected {
+  background: var(--bg-lift);
+  border-color: rgba(232, 184, 109, 0.35);
+  color: var(--ink);
+}
+
+.exercise-card-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.exercise-card-title {
+  font-weight: 600;
+  font-size: 0.98rem;
+}
+
+.exercise-card-text {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--mist-dim);
+}
+
+.exercise-card.is-selected .exercise-card-text {
+  color: var(--mist);
+}
+
 .control-row {
   display: grid;
   gap: 8px;
@@ -477,11 +527,21 @@ button {
     display: none;
   }
 
+  .exercise-card {
+    min-height: 72px;
+    padding: 10px;
+  }
+
+  .exercise-card-text {
+    display: none;
+  }
+
   .controls {
     grid-template-columns: 1fr 1fr;
     align-items: end;
   }
 
+  .controls .control-row:first-child,
   .controls .cta {
     grid-column: 1 / -1;
   }

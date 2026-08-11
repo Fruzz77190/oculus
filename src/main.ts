@@ -1,10 +1,18 @@
 import './style.css'
 import { AlphaAmbient } from './alphaAmbient'
 import { buildArcTable, lemniscate, tAtArcLength } from './infinity'
+import {
+  PENDULUM_MAX_ANGLE,
+  PENDULUM_OMEGA,
+  createParticles,
+  pendulumBob,
+  stepParticles,
+  type Particle,
+} from './pendulum'
 
 type SpeedKey = 'lent' | 'moyen' | 'rapide'
-/** Durée en secondes : 5 / 10 / 15 minutes. */
 type DurationKey = 300 | 600 | 900
+type ExerciseKey = 'huit' | 'pendule'
 
 const SPEED_PX_PER_SEC: Record<SpeedKey, number> = {
   lent: 140,
@@ -24,9 +32,15 @@ const DURATION_LABEL: Record<DurationKey, string> = {
   900: '15 min',
 }
 
+const EXERCISE_LABEL: Record<ExerciseKey, string> = {
+  huit: 'Huit couché',
+  pendule: 'Pendule',
+}
+
 const app = document.querySelector<HTMLDivElement>('#app')!
 
 const state = {
+  exercise: 'huit' as ExerciseKey,
   duration: 600 as DurationKey,
   speed: 'moyen' as SpeedKey,
   running: false,
@@ -34,6 +48,7 @@ const state = {
   direction: 1,
   elapsed: 0,
   arcPos: 0,
+  phase: 0,
   lastTs: 0,
   reversedOnce: false,
   soundEnabled: true,
@@ -42,6 +57,7 @@ const state = {
 
 const ambient = new AlphaAmbient()
 const arcTable = buildArcTable()
+let particles: Particle[] = []
 
 app.innerHTML = `
   <div class="app-shell">
@@ -70,6 +86,25 @@ app.innerHTML = `
         </ol>
 
         <div class="controls">
+          <div class="control-row">
+            <label>
+              Exercice
+              <strong data-exercise-label>Huit couché</strong>
+            </label>
+            <div class="exercise-picker" role="group" aria-label="Choix de l’exercice">
+              <button type="button" class="exercise-card is-selected" data-exercise="huit">
+                <span class="exercise-card-icon" aria-hidden="true">∞</span>
+                <span class="exercise-card-title">Huit couché</span>
+                <span class="exercise-card-text">Suivi sur le symbole de l’infini</span>
+              </button>
+              <button type="button" class="exercise-card" data-exercise="pendule">
+                <span class="exercise-card-icon" aria-hidden="true">◐</span>
+                <span class="exercise-card-title">Pendule</span>
+                <span class="exercise-card-text">Balanciers hypnotiques gauche–droite</span>
+              </button>
+            </div>
+          </div>
+
           <div class="control-row">
             <label>
               Durée
@@ -150,7 +185,7 @@ app.innerHTML = `
           <circle cx="32" cy="50" r="2.5" fill="currentColor"/>
         </svg>
         <h2>Tournez l’écran</h2>
-        <p>Pour tracer le huit couché sur toute la largeur, utilisez le mode paysage.</p>
+        <p>Pour profiter de toute la largeur, utilisez le mode paysage.</p>
       </div>
     </div>
   </div>
@@ -169,6 +204,7 @@ const promptText = app.querySelector<HTMLElement>('[data-prompt-text]')!
 const durationLabel = app.querySelector<HTMLElement>('[data-duration-label]')!
 const speedLabel = app.querySelector<HTMLElement>('[data-speed-label]')!
 const soundLabel = app.querySelector<HTMLElement>('[data-sound-label]')!
+const exerciseLabel = app.querySelector<HTMLElement>('[data-exercise-label]')!
 const rotateGate = app.querySelector<HTMLElement>('[data-rotate-gate]')!
 const fullscreenBtn = app.querySelector<HTMLButtonElement>('[data-action="fullscreen"]')!
 const soundBtn = app.querySelector<HTMLButtonElement>('[data-action="toggle-sound"]')!
@@ -196,13 +232,10 @@ function updateFullscreenButton() {
 
 async function enterFullscreen() {
   if (isFullscreen()) return
-  const root = document.documentElement
   try {
-    if (root.requestFullscreen) {
-      await root.requestFullscreen()
-    }
+    await document.documentElement.requestFullscreen()
   } catch {
-    // User denied or unsupported.
+    // Denied or unsupported.
   }
 }
 
@@ -223,6 +256,7 @@ async function toggleFullscreen() {
 function showScreen(name: 'intro' | 'exercise') {
   intro.classList.toggle('is-active', name === 'intro')
   exercise.classList.toggle('is-active', name === 'exercise')
+  exercise.dataset.mode = state.exercise
   updateRotateGate()
 }
 
@@ -286,6 +320,9 @@ function resizeCanvas() {
   canvas.width = Math.max(1, Math.floor(w * dpr))
   canvas.height = Math.max(1, Math.floor(h * dpr))
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  if (particles.length === 0 || state.exercise === 'pendule') {
+    particles = createParticles(48, w, h)
+  }
 }
 
 function pathScale() {
@@ -297,10 +334,9 @@ function pathScale() {
   return Math.min(scaleX, scaleY)
 }
 
-function drawFrame() {
+function drawHuit() {
   const w = canvas.clientWidth
   const h = canvas.clientHeight
-  ctx.clearRect(0, 0, w, h)
 
   const bg = ctx.createRadialGradient(
     w * 0.5,
@@ -356,6 +392,134 @@ function drawFrame() {
   ctx.fill()
 }
 
+function drawPendule(dt: number) {
+  const w = canvas.clientWidth
+  const h = canvas.clientHeight
+
+  const mist = ctx.createRadialGradient(w * 0.5, h * 0.15, 0, w * 0.5, h * 0.55, Math.max(w, h) * 0.85)
+  mist.addColorStop(0, '#1a1428')
+  mist.addColorStop(0.45, '#0d101c')
+  mist.addColorStop(1, '#050308')
+  ctx.fillStyle = mist
+  ctx.fillRect(0, 0, w, h)
+
+  // Side candle glows
+  const leftGlow = ctx.createRadialGradient(w * 0.08, h * 0.75, 0, w * 0.08, h * 0.75, w * 0.35)
+  leftGlow.addColorStop(0, 'rgba(180, 90, 40, 0.18)')
+  leftGlow.addColorStop(1, 'rgba(180, 90, 40, 0)')
+  ctx.fillStyle = leftGlow
+  ctx.fillRect(0, 0, w, h)
+
+  const rightGlow = ctx.createRadialGradient(w * 0.92, h * 0.7, 0, w * 0.92, h * 0.7, w * 0.32)
+  rightGlow.addColorStop(0, 'rgba(90, 70, 160, 0.16)')
+  rightGlow.addColorStop(1, 'rgba(90, 70, 160, 0)')
+  ctx.fillStyle = rightGlow
+  ctx.fillRect(0, 0, w, h)
+
+  stepParticles(particles, dt, w, h)
+  for (const p of particles) {
+    const tw = 0.55 + 0.45 * Math.sin(p.twinkle)
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+    ctx.fillStyle = `rgba(220, 200, 255, ${p.a * tw})`
+    ctx.fill()
+  }
+
+  const pivotX = w * 0.5
+  const pivotY = h * 0.08
+  const length = Math.min(h * 0.72, w * 0.42)
+  const angle = PENDULUM_MAX_ANGLE * Math.sin(state.phase)
+  const bob = pendulumBob(pivotX, pivotY, length, angle)
+
+  // Soft arc trail
+  ctx.beginPath()
+  ctx.arc(pivotX, pivotY, length, Math.PI / 2 - PENDULUM_MAX_ANGLE, Math.PI / 2 + PENDULUM_MAX_ANGLE)
+  ctx.strokeStyle = 'rgba(190, 170, 255, 0.08)'
+  ctx.lineWidth = 2
+  ctx.stroke()
+
+  // Cord
+  const cordGrad = ctx.createLinearGradient(pivotX, pivotY, bob.x, bob.y)
+  cordGrad.addColorStop(0, 'rgba(240, 220, 170, 0.15)')
+  cordGrad.addColorStop(1, 'rgba(240, 200, 120, 0.85)')
+  ctx.beginPath()
+  ctx.moveTo(pivotX, pivotY)
+  ctx.lineTo(bob.x, bob.y)
+  ctx.strokeStyle = cordGrad
+  ctx.lineWidth = 2.5
+  ctx.stroke()
+
+  // Ornate pivot
+  ctx.beginPath()
+  ctx.arc(pivotX, pivotY, 10, 0, Math.PI * 2)
+  ctx.fillStyle = '#2a2438'
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(pivotX, pivotY, 5, 0, Math.PI * 2)
+  ctx.fillStyle = '#e8c27a'
+  ctx.fill()
+
+  // Large phantasmagoric bob
+  const bobR = Math.min(w, h) * 0.075
+  const aura = ctx.createRadialGradient(bob.x, bob.y, bobR * 0.2, bob.x, bob.y, bobR * 3.2)
+  aura.addColorStop(0, 'rgba(255, 214, 140, 0.55)')
+  aura.addColorStop(0.35, 'rgba(180, 120, 255, 0.18)')
+  aura.addColorStop(1, 'rgba(180, 120, 255, 0)')
+  ctx.fillStyle = aura
+  ctx.beginPath()
+  ctx.arc(bob.x, bob.y, bobR * 3.2, 0, Math.PI * 2)
+  ctx.fill()
+
+  const orb = ctx.createRadialGradient(
+    bob.x - bobR * 0.3,
+    bob.y - bobR * 0.35,
+    bobR * 0.1,
+    bob.x,
+    bob.y,
+    bobR,
+  )
+  orb.addColorStop(0, '#fff6d8')
+  orb.addColorStop(0.35, '#f0c57d')
+  orb.addColorStop(0.75, '#c9894a')
+  orb.addColorStop(1, '#6a3d2a')
+  ctx.beginPath()
+  ctx.arc(bob.x, bob.y, bobR, 0, Math.PI * 2)
+  ctx.fillStyle = orb
+  ctx.fill()
+
+  // Inner ring
+  ctx.beginPath()
+  ctx.arc(bob.x, bob.y, bobR * 0.62, 0, Math.PI * 2)
+  ctx.strokeStyle = 'rgba(255, 240, 200, 0.35)'
+  ctx.lineWidth = 1.5
+  ctx.stroke()
+
+  // Specular highlight
+  ctx.beginPath()
+  ctx.arc(bob.x - bobR * 0.28, bob.y - bobR * 0.3, bobR * 0.18, 0, Math.PI * 2)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)'
+  ctx.fill()
+
+  // Floor ghost reflection
+  const reflectY = Math.min(h * 0.92, bob.y + (h - bob.y) * 0.35)
+  const ref = ctx.createRadialGradient(bob.x, reflectY, 0, bob.x, reflectY, bobR * 2.4)
+  ref.addColorStop(0, 'rgba(240, 190, 120, 0.12)')
+  ref.addColorStop(1, 'rgba(240, 190, 120, 0)')
+  ctx.fillStyle = ref
+  ctx.beginPath()
+  ctx.ellipse(bob.x, reflectY, bobR * 2.2, bobR * 0.55, 0, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function drawFrame(dt = 0) {
+  const w = canvas.clientWidth
+  const h = canvas.clientHeight
+  ctx.clearRect(0, 0, w, h)
+
+  if (state.exercise === 'pendule') drawPendule(dt)
+  else drawHuit()
+}
+
 function loop(ts: number) {
   if (!state.running) return
 
@@ -366,16 +530,22 @@ function loop(ts: number) {
   const portraitBlocked = rotateGate.classList.contains('is-visible')
 
   if (!state.paused && !portraitBlocked) {
-    const scale = pathScale()
-    const speed = SPEED_PX_PER_SEC[state.speed]
-    const unitPerSec = speed / Math.max(scale, 1)
-    state.arcPos += state.direction * unitPerSec * dt
+    if (state.exercise === 'huit') {
+      const scale = pathScale()
+      const speed = SPEED_PX_PER_SEC[state.speed]
+      const unitPerSec = speed / Math.max(scale, 1)
+      state.arcPos += state.direction * unitPerSec * dt
+    } else {
+      const omega = PENDULUM_OMEGA[state.speed]
+      state.phase += state.direction * omega * dt
+    }
+
     state.elapsed += dt
 
     if (!state.reversedOnce && state.elapsed >= state.duration / 2) {
       state.reversedOnce = true
       state.direction = -1
-      showPrompt('Changez de sens', 'Continuez à suivre le point dans l’autre direction.')
+      showPrompt('Changez de sens', 'Continuez à suivre le mouvement dans l’autre direction.')
     }
 
     if (state.elapsed >= state.duration) {
@@ -386,7 +556,7 @@ function loop(ts: number) {
     updateHud()
   }
 
-  drawFrame()
+  drawFrame(state.paused || portraitBlocked ? 0 : dt)
   raf = requestAnimationFrame(loop)
 }
 
@@ -396,20 +566,24 @@ async function startSession() {
   state.direction = 1
   state.elapsed = 0
   state.arcPos = 0
+  state.phase = 0
   state.lastTs = 0
   state.reversedOnce = false
   updateHud()
   showScreen('exercise')
 
-  // Démarrer le son tout de suite (geste utilisateur), avant le plein écran.
   await ambient.start()
 
   if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
     await enterFullscreen()
   }
   resizeCanvas()
-  drawFrame()
-  showPrompt('Suivez le point', 'Tête immobile, regard souple.', 1800)
+  drawFrame(0)
+  showPrompt(
+    state.exercise === 'pendule' ? 'Suivez le pendule' : 'Suivez le point',
+    'Tête immobile, regard souple.',
+    1800,
+  )
   await requestWakeLock()
   cancelAnimationFrame(raf)
   raf = requestAnimationFrame(loop)
@@ -473,6 +647,17 @@ function toggleSound() {
   }
 }
 
+app.querySelectorAll<HTMLButtonElement>('[data-exercise]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const value = btn.dataset.exercise as ExerciseKey
+    state.exercise = value
+    exerciseLabel.textContent = EXERCISE_LABEL[value]
+    app.querySelectorAll('[data-exercise]').forEach((el) => {
+      el.classList.toggle('is-selected', el === btn)
+    })
+  })
+})
+
 app.querySelectorAll<HTMLButtonElement>('[data-duration]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const value = Number(btn.dataset.duration) as DurationKey
@@ -529,7 +714,7 @@ canvas.addEventListener('pointerdown', () => {
 window.addEventListener('resize', () => {
   if (exercise.classList.contains('is-active')) {
     resizeCanvas()
-    drawFrame()
+    drawFrame(0)
   }
   updateRotateGate()
 })
@@ -538,7 +723,7 @@ document.addEventListener('fullscreenchange', () => {
   updateFullscreenButton()
   if (exercise.classList.contains('is-active')) {
     resizeCanvas()
-    drawFrame()
+    drawFrame(0)
   }
 })
 
@@ -547,7 +732,7 @@ window.addEventListener('orientationchange', () => {
     updateRotateGate()
     if (exercise.classList.contains('is-active')) {
       resizeCanvas()
-      drawFrame()
+      drawFrame(0)
     }
   }, 120)
 })
