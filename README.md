@@ -6,7 +6,9 @@ Application web de suivi visuel : un point se déplace le long du symbole de l�
 
 ## En ligne
 
-https://fruzz77190.github.io/oculus/
+- App : https://cdn.jsdelivr.net/gh/Fruzz77190/oculus@master/docs/index.html
+- Code : https://github.com/Fruzz77190/oculus
+- GitHub Pages (peut prendre quelques minutes) : https://fruzz77190.github.io/oculus/
 
 ## Lancer en local
 
@@ -26,7 +28,7 @@ Ouvrez l’URL affichée dans le terminal. Sur téléphone, utilisez l’adresse
 - Inversion automatique à mi-parcours (+ bouton manuel)
 - Pause (bouton ou tap sur l’écran)
 - Invitation au mode paysage sur smartphone
-- Ambiance sonore en ondes alpha (~10 Hz, casque conseillé)
+- Ambiance sonore ambient (ondes alpha discrètes)
 - Empêche la mise en veille de l’écran pendant l’exercice (si le navigateur le permet)
 - Installable sur smartphone (PWA)
 
