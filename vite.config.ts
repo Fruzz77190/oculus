@@ -1,10 +1,9 @@
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-const base = process.env.VITE_BASE || '/'
-
 export default defineConfig({
-  base,
+  // Relative base: works on GitHub Pages, CDN, and local preview.
+  base: './',
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
